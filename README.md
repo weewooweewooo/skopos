@@ -1,1 +1,0 @@
-# cimb-rate-sgd-myr
