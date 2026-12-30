@@ -30,6 +30,7 @@ jobs:
           host: ${{ secrets.VM_HOST }}
           username: ${{ secrets.VM_USER }}
           key: ${{ secrets.VM_SSH_KEY }}
+          fingerprint: ${{ secrets.VM_FINGERPRINT }} # refuse any other server
           # These logs are public, so never print the bot's own logs here: they can contain Discord IDs.
           script: |
             set -e

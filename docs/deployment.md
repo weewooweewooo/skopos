@@ -42,6 +42,12 @@ In the repository, go to **Settings → Secrets and variables → Actions** and 
 | `VM_HOST` | The server's address |
 | `VM_USER` | The user you copied the key to |
 | `VM_SSH_KEY` | Everything in the `deploy_key` file |
+| `VM_FINGERPRINT` | The server's fingerprint, from the command below |
+
+```bash
+# On the server. Prints SHA256:...
+ssh-keygen -lf /etc/ssh/ssh_host_ecdsa_key.pub | cut -d ' ' -f 2
+```
 
 Then delete both `deploy_key` files from your computer.
 
@@ -56,7 +62,7 @@ sudo systemctl restart cimb-agent
 ```
 
 - **"The bot did not stay up"**: the log lines above say why. A wrong token in `.env` is a common cause.
-- **The deploy can't sign in**: check the three secrets, and that the server's address hasn't changed.
+- **The deploy can't sign in**: check the four secrets, and that the server's address hasn't changed. A rebuilt server has a new fingerprint.
 - **You need to deploy by hand**: run the commands under `script:` in `deploy.yml` on the server.
 
 ## Never commit
