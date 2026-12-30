@@ -10,7 +10,7 @@ The bot runs as the systemd service `cimb-agent` on a small Linux server (Debian
 
 ```bash
 sudo useradd --system --home-dir /opt/cimb-rate-sgd-myr --shell /usr/sbin/nologin cimbagent
-sudo git clone https://github.com/<you>/cimb-rate-sgd-myr.git /opt/cimb-rate-sgd-myr
+sudo git clone https://github.com/<you>/skopos.git /opt/cimb-rate-sgd-myr
 sudo chown -R "$USER" /opt/cimb-rate-sgd-myr
 cd /opt/cimb-rate-sgd-myr
 python3 -m venv .venv

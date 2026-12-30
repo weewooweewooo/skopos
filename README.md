@@ -1,4 +1,6 @@
-# cimb-rate-sgd-myr
+# Skopos
+
+*Skopos* is Greek for both "watcher" and "target".
 
 A Discord bot that watches the SGD→MYR rate at **CIMB** and **Wise**, works out how much MYR you would really receive after fees, and messages you when the better one reaches your target.
 
@@ -59,8 +61,8 @@ flowchart LR
 You need Python 3.13 and a [Discord bot token](https://discord.com/developers/applications).
 
 ```bash
-git clone https://github.com/weewooweewooo/cimb-rate-sgd-myr.git
-cd cimb-rate-sgd-myr
+git clone https://github.com/weewooweewooo/skopos.git
+cd skopos
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt -r requirements-dev.txt
