@@ -5,6 +5,7 @@ on:
   push:
     branches: [main]
     paths-ignore: ["**.md", "docs/**"]
+  workflow_dispatch: # or start it by hand from the Actions tab
 
 permissions:
   contents: read
