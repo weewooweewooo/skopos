@@ -28,6 +28,7 @@ The alert embed:
 - ranks CIMB and Wise by MYR received for SGD 1,000 in an aligned table
 - shows Wise's fee and the mid-market rate, with a live "updated 2 minutes ago" timestamp
 - says where the cheaper provider switches, e.g. `Under SGD 1,390 → CIMB · above → Wise`
+- includes a 7-day chart: CIMB, Wise mid-market, Wise after its fee and your target, with a shaded likely range for the next 24 hours (based on past moves, not a forecast)
 
 Underneath, a **Compare** dropdown (200 / 500 / 1,000 / 2,000 / 3,000 / Other…) re-ranks the same message for any amount. The embed's side bar is green at or above your target; the `/f` panel also uses amber (within 0.0010 below), grey (below) and blue (no data).
 
@@ -41,10 +42,11 @@ Demo video: [View/download MP4](docs/assets/discord-bot-demo.mp4) (earlier versi
   - CIMB: its public page's hidden `rateList` value.
   - Wise: its public live mid-market rate, plus its fee (cheapest bank/PayNow pay-in, refreshed daily).
 - **Compares what you actually receive.** CIMB has no fee. Wise charges a fixed part plus a percentage, so the winner depends on the amount.
-- **Alerts on the best effective rate after fees.** It re-alerts only when the rate climbs at least 0.0010 above your last alert.
-- **Fixed schedule:** Mon–Fri, 09:00–20:00 Singapore time. Nothing is fetched outside it.
-- **One `/f` panel** that updates in place: live rates, switch point, target, alerts on/off, compare any amount.
-- **One small SQLite file** for users and rate history.
+- **Alerts on the best effective rate after fees.** It re-alerts only when the rate climbs at least 0.0010 above your last alert, or comes back to your target after falling at least 0.0010 below it.
+- **Fixed schedule:** Mon–Fri, 09:00–20:00 Singapore time. Rates are not polled outside it.
+- **Tells you when a source is down.** If CIMB or Wise can't be read for 15 minutes, everyone with alerts on gets a DM, and another when it is back. Alerts use the other provider meanwhile.
+- **One `/f` panel** that updates in place: live rates, 7-day chart, switch point, target, alerts on/off, compare any amount.
+- **One small SQLite file** for users and 90 days of rate history.
 - **Errors-only logging.** Runs as a systemd service on a small VM, using ~30–70 MB RAM.
 
 ## Architecture
@@ -57,7 +59,8 @@ flowchart LR
     C --> E[Compare after fees<br/>CIMB vs Wise]
     E --> F{Best ≥ target?}
     F -- No --> C
-    F -- Yes --> G[Discord DM alert<br/>ranked + switch point + Compare]
+    F -- Yes --> G[Discord DM alert<br/>ranked + chart + switch point + Compare]
+    C -- Unreadable for 15 min --> H[Discord DM notice<br/>source down / back]
 ```
 
 Runtime components:
@@ -65,11 +68,12 @@ Runtime components:
 | File | Role |
 |---|---|
 | `agent.py` | Entrypoint. Starts the Discord bot and the monitor. `python agent.py --check` fetches rates once and exits. |
-| `monitor.py` | Schedule-aware 60 s poll loop. Stores rates and evaluates users. |
+| `monitor.py` | Schedule-aware 60 s poll loop. Stores rates, evaluates users and reports a source that is down. |
 | `providers/` | CIMB and Wise HTTP fetchers and parsers. |
 | `compare.py` | MYR received per provider, ranking, switch point, amount parsing. |
 | `alerts.py` | Alert / reset / none decision per user. |
 | `embeds.py`, `ui.py`, `notifier.py`, `bot.py` | Discord embeds, dropdown/buttons/modals, alert DMs, slash commands. |
+| `chart.py`, `chart_service.py` | Draw the 7-day chart; cache Wise's 30-day history for 10 minutes. |
 | `db.py` | SQLite storage for users, rate history and the Wise fee. |
 | `settings.py` | All tunable constants (schedule, intervals, fee defaults, presets). |
 | `cimb-agent.service` | systemd unit for the VM. |
@@ -81,7 +85,7 @@ Runtime components:
 | `/reg name` | Register with the default target (3.1000). |
 | `/t rate` | Set your target effective rate (after fees), e.g. `3.1650`. |
 | `/a on\|off` | Turn alerts on or off. |
-| `/f` | Open the panel: live rates, switch point, target, alerts toggle, compare any amount. |
+| `/f` | Open the panel: live rates, 7-day chart, switch point, target, alerts toggle, compare any amount. |
 | `/help` | Show what each command does. |
 
 The `/f` panel is built for phones. Every button edits the same message instead of posting new ones.
@@ -140,7 +144,7 @@ To adapt this repository for your own deployment:
 - Python 3.13 (what the VM and CI use; 3.10+ works)
 - Git
 - Discord bot token
-- Dependencies listed in `requirements.txt` (`discord.py`, `python-dotenv`)
+- Dependencies listed in `requirements.txt` (`discord.py`, `python-dotenv`, `matplotlib`)
 
 ## Local Setup
 
@@ -162,7 +166,7 @@ DISCORD_BOT_TOKEN=your_bot_token_here
 Check the rate sources, then run the agent and the tests:
 
 ```bash
-python agent.py --check   # prints e.g. cimb=3.1768
+python agent.py --check   # prints the CIMB rate, and the Wise rate with its fee
 python agent.py
 pytest -q
 ```
@@ -179,6 +183,8 @@ cimb-rate-sgd-myr/
 |-- monitor.py
 |-- alerts.py
 |-- compare.py
+|-- chart.py
+|-- chart_service.py
 |-- db.py
 |-- settings.py
 |-- models.py
