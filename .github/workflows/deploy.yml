@@ -1,84 +1,51 @@
-# GitHub Actions Workflow for Automatic Deployment to GCP VM
-#
-# Required GitHub Secrets (Settings → Secrets and variables → Actions):
-#
-#   VM_HOST     — GCP VM external IP (e.g., 203.0.113.10)
-#   VM_USER     — VM username (e.g., ubuntu or your GCP default user)
-#   VM_SSH_KEY  — Private SSH key for VM access
-#
-# To get your private SSH key from the VM:
-#   1. SSH into the VM: ssh -i <your-key> <VM_USER>@<VM_IP>
-#   2. Run: cat ~/.ssh/google_compute_engine
-#   3. Copy the full content (including "-----BEGIN RSA PRIVATE KEY-----" and end line)
-#   4. Go to GitHub Settings → Secrets and variables → Actions
-#   5. Create new secret "VM_SSH_KEY" and paste the full key content
-#
-# This workflow automatically deploys to the VM whenever code is pushed to main.
-
-name: Deploy to GCP VM
+# Tests every push to main, then updates the server. Setup: docs/deployment.md
+name: Deploy
 
 on:
   push:
     branches: [main]
+    paths-ignore: ["**.md", "docs/**"]
+
+permissions:
+  contents: read
 
 jobs:
-  # Run the test suite on the VM's Python version; a failing push never deploys.
   test:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Set up Python (same as the VM, Debian 13)
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.13"
+          python-version: "3.13" # same as the server
           cache: pip
-
-      - name: Install dependencies
-        run: pip install -r requirements.txt -r requirements-dev.txt
-
-      - name: Run tests
-        run: python -m pytest -q
+      - run: pip install -r requirements.txt -r requirements-dev.txt
+      - run: python -m pytest -q
 
   deploy:
     needs: test
     runs-on: ubuntu-latest
     steps:
-      # Step 1: Checkout the code from the repository
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      # Step 2: SSH into the GCP VM and execute deployment commands
-      - name: Deploy to GCP VM
-        uses: appleboy/ssh-action@v1.0.3
+      - uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
         with:
-          # VM connection details from GitHub Secrets
           host: ${{ secrets.VM_HOST }}
           username: ${{ secrets.VM_USER }}
           key: ${{ secrets.VM_SSH_KEY }}
-          # Allow unknown hosts on first connection
-          script_stop: true
-          # Execute deployment script
+          # These logs are public, so never print the bot's own logs here: they can contain Discord IDs.
           script: |
+            set -e
             cd /opt/cimb-rate-sgd-myr
-            
-            echo "Resetting repo to origin/main..."
-            git fetch origin main
-            git reset --hard origin/main
-            
-            echo "Installing dependencies..."
-            source .venv/bin/activate
-            pip install -r requirements.txt --quiet
-            
-            echo "Installing systemd service..."
+            git fetch -q origin main
+            git reset -q --hard origin/main
+            .venv/bin/pip install -q -r requirements.txt
             sudo cp cimb-agent.service /etc/systemd/system/cimb-agent.service
             sudo systemctl daemon-reload
-            
-            echo "Restarting cimb-agent..."
             sudo systemctl restart cimb-agent
-            
-            echo "Checking service status..."
-            sudo systemctl status cimb-agent --no-pager -l
-            
-            echo "Deployment completed successfully!"
+
+            # systemd restarts a crashed bot, so "running" is not enough: it must still be the same process.
+            pid=$(systemctl show -p MainPID --value cimb-agent)
+            sleep 20
+            if [ "$pid" = 0 ] || [ "$(systemctl show -p MainPID --value cimb-agent)" != "$pid" ]; then
+              echo "The bot did not stay up. On the server, run: sudo journalctl -u cimb-agent -n 50"
+              exit 1
+            fi
+            echo "The bot has been up for 20 seconds."
